@@ -641,12 +641,11 @@
       return;
     }
 
-    const previewCode = State?.selectedPrinting?.set_code || extractCodeFromOption(getSelectedText(setSel));
-    if (codeModal) {
-      openCodeConfirmModal(previewCode);
-    } else {
-      postCurrentSelection();
-    }
+    // EPIC-93 (UAT Bug 1): post directly with no second confirmation step.
+    // The form already shows the card the user assembled, and validateRow above
+    // gates on all required fields, so the read-only #codeConfirmModal was a
+    // redundant inline confirm. Removing it keeps the rapid-scan loop one-click.
+    postCurrentSelection();
   });
 
   if (confirmBtn) confirmBtn.disabled = true;
