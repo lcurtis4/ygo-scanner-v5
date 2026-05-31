@@ -1,134 +1,29 @@
 // js/ui/cue.js — EPIC-93, Story #97
 //
-// Provides synthesized Web Audio next-step cues + highlight helpers.
-// Implements AC-004, AC-005, AC-006.
+// Provides VISUAL next-step cues (highlight helpers). Implements AC-004, AC-005.
+//
+// EPIC-93 (UAT Bug 2): Audio was REMOVED from scope. The Web Audio tone
+// synthesizer, AudioContext priming, and mute/reduced-motion audio guards were
+// deleted. Only the purely-visual amber/green ring highlights remain. The
+// public surface (fireNeedsInput / fireReady / clearCues) is unchanged so all
+// existing callers keep working — they just no longer make sound. `primeAudio`
+// and `muted` are kept as harmless no-ops for backward compatibility.
 //
 // Two cue types:
-//   "needs-input"  — played/shown when a field still needs the user's attention.
-//                    Short, lower-pitched tone. Amber highlight on the field.
-//   "ready"        — played/shown when the card is fully ready to confirm.
-//                    Brighter, rising tone. Green "ready" highlight on the form.
-//
-// Web Audio rules:
-//   - AudioContext is created lazily on the FIRST user gesture so the browser
-//     doesn't block playback with an autoplay policy violation.
-//   - We patch `window.UI.cue.primeAudio()` onto common user-gesture events
-//     (Start Camera click, captureConfirmBtn click, first keydown) so the
-//     context is resumed before the first cue fires.
-//   - `prefers-reduced-motion` suppresses audio. The highlight helpers still
-//     run because they are purely visual and do not cause motion.
-//   - A mute flag is available at `window.UI.cue.muted = true` for callers
-//     that want to suppress all audio (AC-006).
+//   "needs-input"  — amber highlight on a field that still needs attention.
+//   "ready"        — green highlight on the confirm button + form section.
 //
 // Exported surface (on window.UI.cue):
-//   .fireNeedsInput(fieldEl)   — highlight field + play needs-input tone once.
-//   .fireReady()               — highlight form ready + play ready tone once.
+//   .fireNeedsInput(fieldEl)   — highlight field (amber ring).
+//   .fireReady()               — highlight the confirm button + form (green ring).
 //   .clearCues()               — remove all cue classes (call on reset/close).
-//   .primeAudio()              — must be called inside a user gesture to satisfy
-//                                the browser's autoplay policy. Called
-//                                automatically from the gesture listeners below.
-//   .muted                     — boolean; set true to suppress all audio.
+//   .primeAudio()              — no-op (kept for backward compatibility).
+//   .muted                     — retained flag; has no effect now that audio is gone.
 
 (function () {
   "use strict";
 
   window.UI = window.UI || {};
-
-  // ── Internal state ────────────────────────────────────────────────────────────
-  let _ctx = null;          // AudioContext (created once, lazily)
-  let _primed = false;      // true once AudioContext.resume() has been called
-
-  // ── Mute / reduced-motion guards ─────────────────────────────────────────────
-  function _isAudioSuppressed() {
-    if (cue.muted) return true;
-    // Respect prefers-reduced-motion: no audio if the user has asked for less
-    // motion/stimulation. AC-006.
-    try {
-      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        return true;
-      }
-    } catch (_) {}
-    return false;
-  }
-
-  // ── AudioContext helper ───────────────────────────────────────────────────────
-  function _getCtx() {
-    if (!_ctx) {
-      try {
-        _ctx = new (window.AudioContext || window.webkitAudioContext)();
-      } catch (_) {
-        return null;
-      }
-    }
-    return _ctx;
-  }
-
-  function primeAudio() {
-    const ctx = _getCtx();
-    if (!ctx || _primed) return;
-    try {
-      ctx.resume().then(() => { _primed = true; }).catch(() => {});
-    } catch (_) {}
-  }
-
-  // ── Tone synthesizer ──────────────────────────────────────────────────────────
-  // Synthesizes a short envelope using a single OscillatorNode + GainNode.
-  // No asset files — fully offline-safe. AC-006.
-  //
-  // opts: { freq: number, freq2?: number, duration: ms, type: OscillatorType,
-  //         attack: ms, release: ms, gain: 0..1 }
-  function _playTone(opts) {
-    if (_isAudioSuppressed()) return;
-    const ctx = _getCtx();
-    if (!ctx) return;
-
-    const now = ctx.currentTime;
-    const dur  = (opts.duration || 120) / 1000;
-    const atk  = (opts.attack   ||  10) / 1000;
-    const rel  = (opts.release  ||  60) / 1000;
-    const peak = opts.gain !== undefined ? opts.gain : 0.18;
-
-    try {
-      const osc  = ctx.createOscillator();
-      const gain = ctx.createGain();
-
-      osc.type = opts.type || "sine";
-      osc.frequency.setValueAtTime(opts.freq || 440, now);
-      // Optional pitch glide (for the "ready" rising tone)
-      if (opts.freq2) {
-        osc.frequency.linearRampToValueAtTime(opts.freq2, now + dur * 0.8);
-      }
-
-      gain.gain.setValueAtTime(0, now);
-      gain.gain.linearRampToValueAtTime(peak, now + atk);
-      gain.gain.setValueAtTime(peak, now + dur - rel);
-      gain.gain.linearRampToValueAtTime(0, now + dur);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc.start(now);
-      osc.stop(now + dur + 0.01);
-
-      // Let GC clean up after playback
-      osc.onended = () => { try { osc.disconnect(); gain.disconnect(); } catch (_) {} };
-    } catch (_) {}
-  }
-
-  // ── Needs-input tone (AC-004) ─────────────────────────────────────────────────
-  // Soft, slightly lower-pitched double-blip — attention without alarm.
-  function _playNeedsInputTone() {
-    _playTone({ freq: 520, duration: 80, type: "sine", attack: 8, release: 40, gain: 0.14 });
-    setTimeout(() => {
-      _playTone({ freq: 480, duration: 80, type: "sine", attack: 8, release: 40, gain: 0.10 });
-    }, 110);
-  }
-
-  // ── Ready tone (AC-005) ───────────────────────────────────────────────────────
-  // Brighter, rising two-note chime — "all set, go confirm".
-  function _playReadyTone() {
-    _playTone({ freq: 600, freq2: 780, duration: 140, type: "triangle", attack: 12, release: 70, gain: 0.18 });
-  }
 
   // ── CSS cue class helpers ─────────────────────────────────────────────────────
   // .cue-needs-input — amber ring on a specific field (AC-004)
@@ -146,7 +41,8 @@
   // ── Public API ────────────────────────────────────────────────────────────────
 
   /**
-   * Highlight a specific field + play the needs-input tone once (AC-004).
+   * Highlight a specific field with the amber needs-input ring (AC-004).
+   * Audio removed (EPIC-93 UAT Bug 2) — visual highlight only.
    * @param {Element|null} fieldEl  — the DOM element to highlight (optional)
    */
   function fireNeedsInput(fieldEl) {
@@ -158,11 +54,11 @@
       fieldEl.addEventListener("change", off, { once: true });
       fieldEl.addEventListener("input",  off, { once: true });
     }
-    _playNeedsInputTone();
   }
 
   /**
-   * Signal card-ready state: highlight the confirm button + play ready tone (AC-005).
+   * Signal card-ready state: highlight the confirm button green (AC-005).
+   * Audio removed (EPIC-93 UAT Bug 2) — visual highlight only.
    */
   function fireReady() {
     clearCues();
@@ -174,24 +70,11 @@
     // Also mark the overall form section so themes can add a subtle glow
     const formEl = document.querySelector(".form-section") || document.getElementById("cardForm");
     if (formEl) formEl.classList.add(CUE_FORM);
-    _playReadyTone();
   }
 
-  // ── Auto-prime on common user gestures ────────────────────────────────────────
-  // Must happen inside a real user gesture event handler (AC-006 / autoplay).
-  function _bindPrimeListeners() {
-    const targets = ["startBtn", "confirmBtn", "captureConfirmBtn", "codeLookupBtn"];
-    targets.forEach(id => {
-      document.getElementById(id)?.addEventListener("click", primeAudio, { once: true });
-    });
-    document.addEventListener("keydown", primeAudio, { once: true });
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", _bindPrimeListeners);
-  } else {
-    _bindPrimeListeners();
-  }
+  // primeAudio() is now a no-op (audio removed). Kept so any caller / gesture
+  // listener referencing it does not throw.
+  function primeAudio() { /* audio removed — EPIC-93 UAT Bug 2 */ }
 
   // ── Export ────────────────────────────────────────────────────────────────────
   const cue = {
@@ -199,7 +82,7 @@
     fireReady,
     clearCues,
     primeAudio,
-    muted: false,
+    muted: false, // retained for backward compat; no longer has any effect
   };
   window.UI.cue = cue;
 })();
