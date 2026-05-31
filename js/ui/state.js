@@ -89,6 +89,19 @@
     const qtyVal = parseInt(qty.value || "0", 10);
     if (!State.selectionConfirmed) btn.disabled = !(minReady && qtyVal >= 1);
     else btn.disabled = !(qtyVal >= 1);
+
+    // EPIC-93 (UAT Bug 3): drive the green "ready" cue off the SAME readiness
+    // check that enables the Post button. fireReady() previously only ran once
+    // at code-match time (before condition/qty were filled), so the button
+    // never turned green. enableQtyIfReady() runs on every field change
+    // (qty/name/condition/set/rarity), so the cue now tracks button state live.
+    try {
+      const cue = window.UI && window.UI.cue;
+      if (cue) {
+        if (!btn.disabled) cue.fireReady();   // postable now → green ring
+        else cue.clearCues();                 // not yet postable → clear ring
+      }
+    } catch (_) {}
   }
 
   function resetFlowForNewPick(){
