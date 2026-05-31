@@ -927,6 +927,12 @@ tbody td:last-child { text-align:center; }
 .card-select-dialog .cand-list {
   justify-content: center;
 }
+/* v15.3 (UAT follow-up): center the Confirm/Rescan buttons along the bottom
+   of the card-select popup. The base .cand-footer pins them flex-end (right);
+   the user asked for them centered inside this dialog. */
+.card-select-dialog .cand-footer {
+  justify-content: center;
+}
 /* Slightly larger tiles inside the modal so a lone card reads as intentional. */
 .card-select-dialog .cand-card {
   min-width: 132px;

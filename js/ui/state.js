@@ -116,8 +116,19 @@
           const condVal = $("conditionSelect")?.value || "";
           const qtyNow  = parseInt(qty.value || "0", 10);
           const missing = [];
-          if (setPopulated    && !setVal)  missing.push("set");
-          if (rarityPopulated && !rarVal)  missing.push("rarity");
+          // EPIC-93 v15.3 (UAT follow-up): glow EVERY still-empty required field
+          // together — including Set and Rarity — regardless of whether their
+          // dropdowns are populated yet. On the name-scan path the Rarity <select>
+          // is empty (set-dependent) until a Set is picked, so the old
+          // `rarityPopulated && !rarVal` guard skipped it and it never glowed.
+          // The user's directive: "until after we selected the set, they should
+          // all fire at the same time until its selected." An empty value (no
+          // real option chosen) is the only condition that matters for the amber
+          // cue. The Post-button gate logic (haveSet/haveRarity above) is
+          // unchanged — an empty dropdown still can't be "selected", so the
+          // button stays disabled correctly; this only affects the visual cue.
+          if (setSel && !setVal)  missing.push("set");
+          if (rarSel && !rarVal)  missing.push("rarity");
           if (!condVal)                    missing.push("condition");
           if (!(qtyNow >= 1))              missing.push("qty");
           // Drop any stale green "ready" classes (button + form) WITHOUT wiping
