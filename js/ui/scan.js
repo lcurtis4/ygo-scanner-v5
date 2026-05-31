@@ -377,6 +377,19 @@
       try { enableQtyIfReady(); } catch (_) {}
       return;
     }
+    // v15.4: if applyCodeCandidate already populated the Set dropdown from the
+    // picked candidate's own `sets` (multi-option, value still "please select"),
+    // there is nothing to look up — the user just needs to pick set → rarity →
+    // condition. Firing "Find Printings" again would re-run fillSetsForCandidate
+    // and, for cards whose ?name= lookup returns empty, WIPE the good dropdown
+    // back to blank with "Couldn't load printings". Skip the re-fetch when the
+    // Set <select> already holds real options.
+    const setSel = $("setSelect");
+    const setAlreadyPopulated = !!(setSel && setSel.options && setSel.options.length > 1);
+    if (setAlreadyPopulated) {
+      try { enableQtyIfReady(); } catch (_) {}
+      return;
+    }
     // Otherwise (name / scan path with no printing yet) fire the name-based
     // "Find Printings" flow so Set / Rarity dropdowns populate. The card name was
     // already written into #ocrName by applyCodeCandidate.
@@ -630,6 +643,27 @@
   }
 
   // ── Apply a code-resolved candidate directly to the form ──────────────────────
+  // v15.4 (UAT follow-up): populate the FULL Set dropdown from a candidate's
+  // own `sets` array. Candidates returned by Lookup.fetchCandidates already
+  // carry their printings (LOCAL-DB or API-enrich path), so we can build the
+  // Set dropdown directly — no second "Find Printings" round-trip that can
+  // fail (e.g. token / odd names whose ?name= lookup 500s or returns empty).
+  // Mirrors lookup.js populateSetDropdown(). Returns the # of set options added.
+  function populateSetSelectFromSets(sets) {
+    const setSel = $("setSelect");
+    if (!setSel) return 0;
+    const names = [...new Set((sets || []).map(p => p && p.set_name).filter(Boolean))];
+    if (!names.length) return 0;
+    setSel.innerHTML = "";
+    const ph = document.createElement("option");
+    ph.value = ""; ph.textContent = "please select"; ph.disabled = true; ph.selected = true;
+    setSel.appendChild(ph);
+    names.forEach(n => { const o = document.createElement("option"); o.value = n; o.textContent = n; setSel.appendChild(o); });
+    setSel.value = "";
+    if (setSel.dataset) setSel.dataset.populated = "1";
+    return names.length;
+  }
+
   function applyCodeCandidate(cand, scannedCode) {
     const name = cand.name || "";
     $("ocrName").value = name;
@@ -639,7 +673,14 @@
       codeInput.value = cand.set_code || scannedCode || "";
     }
 
-    State.selectedCard     = { name, id: cand.id, sets: [] };
+    // v15.4: PRESERVE the candidate's own printings instead of wiping them to
+    // []. The previous `sets: []` forced a fresh fillSetsForCandidate() lookup
+    // on every confirm, which is the round-trip that fails for cards whose
+    // ?name= query returns empty — leaving the Set dropdown blank even though
+    // the picked candidate already carried its sets. Keep them so the dropdown
+    // can populate directly below.
+    const candSets = Array.isArray(cand.sets) ? cand.sets : [];
+    State.selectedCard     = { name, id: cand.id, sets: candSets };
     State.selectedSetName  = cand.set_name   || null;
     State.selectedRarity   = cand.set_rarity || null;
     State.selectedPrinting = cand;
@@ -653,10 +694,16 @@
       setSel.appendChild(opt);
       setSel.value = cand.set_name;
       setSel.classList.remove("needs-input");
+    } else if (setSel && candSets.length) {
+      // v15.4: no single chosen printing, but the candidate carries its full
+      //   sets list (name-path pick) — build the multi-option Set dropdown right
+      //   here from cand.sets so the user gets real choices immediately, without
+      //   relying on a second "Find Printings" lookup that can come back empty.
+      populateSetSelectFromSets(candSets);
     } else if (setSel) {
-      // UAT fix: a name-fallback candidate carries no set_name, so don't leave
-      //   the dropdown BLANK — restore the canonical "please select" placeholder.
-      //   ("Find Printings" will then populate the real set options.)
+      // UAT fix: a name-fallback candidate carries NO sets at all, so don't
+      //   leave the dropdown BLANK — restore the canonical "please select"
+      //   placeholder. ("Find Printings" will then attempt to populate sets.)
       setPlaceholder(setSel);
     }
 
@@ -1199,4 +1246,7 @@
   window.UI.scan.openCardSelectModal = openCardSelectModal;
   // UAT: expose the scan-result router for direct use/testing.
   window.UI.scan.handleScanResult = handleScanResult;
+  // v15.4: expose the confirm→continue flow for direct use/testing.
+  window.UI.scan.confirmThenContinue = confirmThenContinue;
+  window.UI.scan.applyCodeCandidate  = applyCodeCandidate;
 })();
