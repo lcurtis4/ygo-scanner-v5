@@ -208,9 +208,9 @@
     const artTag = imgUrl
       ? `<img class="cc-art" src="${imgUrl}" alt="${row.name}" onerror="this.style.display='none'" />`
       : `<div class="cc-art cc-art--missing" aria-hidden="true"></div>`;
-    const mergeTag = isMerged
-      ? `<span class="merge-tag">+${row.qty} merged</span>`
-      : "";
+    // EPIC-93 (UAT): the inline "+N merged" badge was removed from the success
+    // modal per stakeholder. The "Inventory total" row below already communicates
+    // the merged/running total, so the badge was redundant.
     // Fix 1: show inventory total line only when the card already existed in the sheet
     const totalLine = (isMerged && Number.isFinite(mergedQty))
       ? `<div class="cc-row cc-row--total"><span class="cc-label">Inventory total</span><span class="cc-value cc-total">${mergedQty}</span></div>`
@@ -219,7 +219,7 @@
       <div class="cc-card">
         ${artTag}
         <div class="cc-info">
-          <div class="cc-name">${row.name} ${mergeTag}</div>
+          <div class="cc-name">${row.name}</div>
           <div class="cc-row"><span class="cc-label">Set</span><span class="cc-value">${row.set || "\u2014"}</span></div>
           <div class="cc-row"><span class="cc-label">Code</span><span class="cc-value cc-code">${row.code || "\u2014"}</span></div>
           <div class="cc-row"><span class="cc-label">Rarity</span><span class="cc-value">${row.rarity || "\u2014"}</span></div>
