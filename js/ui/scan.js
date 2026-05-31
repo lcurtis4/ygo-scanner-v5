@@ -331,6 +331,32 @@
     if (bar) bar.style.display = "none";
   }
 
+  // ── EPIC-93 (UAT): advance straight to the Set-lookup step ────────────────────
+  // Once a card is resolved — whether auto-applied (single/exact match) or picked
+  // from the multi-card popup — we skip the #captureConfirmBar ("Accept & Confirm")
+  // div entirely and fire the next step of the form: the Set lookup. This runs the
+  // name-based "Find Printings" flow (lookupBtn) so the Set / Rarity dropdowns
+  // populate immediately. The user then chooses Set → Rarity → Condition → Qty and
+  // clicks Post to Sheet. The capture bar is always hidden, never shown.
+  function continueToSetLookup() {
+    hideCaptureConfirmBar();
+    // If the resolved card already has a concrete Set + Rarity (an exact-code
+    // printing chosen via the code path or the popup), there is nothing left to
+    // look up — those dropdowns are already populated, so just let the form
+    // proceed to Condition / Qty. enableQtyIfReady() (called by applyCodeCandidate)
+    // drives the green ready cue.
+    const haveSet    = !!(window.UI?.State?.selectedSetName);
+    const haveRarity = !!(window.UI?.State?.selectedRarity);
+    if (haveSet && haveRarity) {
+      try { enableQtyIfReady(); } catch (_) {}
+      return;
+    }
+    // Otherwise (name / scan path with no printing yet) fire the name-based
+    // "Find Printings" flow so Set / Rarity dropdowns populate. The card name was
+    // already written into #ocrName by applyCodeCandidate.
+    try { $("lookupBtn")?.click(); } catch (_) {}
+  }
+
   // ── Candidates picker ─────────────────────────────────────────────────────────
   function getCandidatesPicker() { return $("candidatesPicker"); }
   function hideCandidatesPicker() {
@@ -770,7 +796,7 @@
       if (candidates.length === 1) {
         applyCodeCandidate(candidates[0], code);
         setMatchSource("manual-code", code);
-        showCaptureConfirmBar(candidates[0], candidates[0].set_code || code);
+        continueToSetLookup();
       } else {
         status($("lookupStatus"), `${candidates.length} printings found for ${code}.`);
         setAutoStatus("Multiple printings — choose one below.");
@@ -778,7 +804,7 @@
         openCardSelectModal(candidates, code, (picked) => {
           applyCodeCandidate(picked, code);
           setMatchSource("manual-code", picked.set_code || code);
-          showCaptureConfirmBar(picked, picked.set_code || code);
+          continueToSetLookup();
         }, doRescan);
       }
     } catch (e) {
@@ -867,9 +893,8 @@
     if (best.exactMatch) {
       _resetAccumulator();
       applyCodeCandidate(best, primaryCode);
-      const label = best.set_code ? `${best.set_code} · ${best.set_rarity || "?"}` : (best.set_rarity || "");
-      setAutoStatus(`Found: ${best.name}. Choose condition + qty, then confirm.`);
-      showCaptureConfirmBar(best, label || null);
+      setAutoStatus(`Found: ${best.name}. Choose set + rarity + condition + qty, then post.`);
+      continueToSetLookup();
       return;
     }
 
@@ -888,11 +913,8 @@
           applyCodeCandidate(picked, primaryCode || picked.set_code || "");
           if (scanMode === "code") setMatchSource("exact-code", picked.set_code || primaryCode);
           else setMatchSource("name-fallback", scannedText || "");
-          const lbl = picked.set_code
-            ? `${picked.set_code} · ${picked.set_rarity || ""}`.trim()
-            : (picked.set_rarity || "");
-          setAutoStatus(`Selected: ${picked.name}. Choose condition + qty, then confirm.`);
-          showCaptureConfirmBar(picked, lbl || null);
+          setAutoStatus(`Selected: ${picked.name}. Choose set + rarity + condition + qty, then post.`);
+          continueToSetLookup();
         },
         doRescan
       );
@@ -936,11 +958,8 @@
             _resetAccumulator();
             applyCodeCandidate(picked, primaryCode || picked.set_code || "");
             setMatchSource("name-fallback", _accumText || scannedText || "");
-            const lbl = picked.set_code
-              ? `${picked.set_code} · ${picked.set_rarity || ""}`.trim()
-              : (picked.set_rarity || "");
-            setAutoStatus(`Selected: ${picked.name}. Choose condition + qty, then confirm.`);
-            showCaptureConfirmBar(picked, lbl || null);
+            setAutoStatus(`Selected: ${picked.name}. Choose set + rarity + condition + qty, then post.`);
+            continueToSetLookup();
           },
           doRescan
         );
@@ -952,12 +971,11 @@
     // If distinctIds === 1 across multiple ticks, the scanner is confident in this card.
     _resetAccumulator();
     applyCodeCandidate(best, primaryCode);
-    const label = best.set_code ? `${best.set_code} · ${best.set_rarity || "?"}` : (best.set_rarity || "");
     const confident = (best.score || 0) >= 0.90;
     setAutoStatus(confident
-      ? `Found: ${best.name}. Choose condition + qty, then confirm.`
-      : `Best match: ${best.name}. Choose condition + qty and confirm, or Rescan if wrong.`);
-    showCaptureConfirmBar(best, label || null);
+      ? `Found: ${best.name}. Choose set + rarity + condition + qty, then post.`
+      : `Best match: ${best.name}. Choose set + rarity + condition + qty and post, or Rescan if wrong.`);
+    continueToSetLookup();
   }
 
   // ── Bind UI actions ────────────────────────────────────────────────────────────
