@@ -1,4 +1,4 @@
-// js/ui/lookup.js  — v13.4 (Sprint 2: form-state cleanup)
+// js/ui/lookup.js  — v14.5 (restored inline-first flow)
 // v13.4 changes (Sprint 2 — closes #5, #6):
 //   • Issue #6: Set / Rarity dropdown placeholders restored. All three
 //     repopulate paths (populateSetDropdown, initial rarity wipe after
