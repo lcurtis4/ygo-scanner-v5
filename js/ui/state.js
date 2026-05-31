@@ -120,6 +120,10 @@
           if (rarityPopulated && !rarVal)  missing.push("rarity");
           if (!condVal)                    missing.push("condition");
           if (!(qtyNow >= 1))              missing.push("qty");
+          // Drop any stale green "ready" classes (button + form) WITHOUT wiping
+          // the amber needs-input rings we're about to (re)apply.
+          btn.classList.remove("cue-ready");
+          document.querySelectorAll(".cue-form-ready").forEach(el => el.classList.remove("cue-form-ready"));
           if (missing.length && typeof window.UI.highlightMissingFields === "function") {
             window.UI.highlightMissingFields(missing); // amber rings persist per-field
           } else {

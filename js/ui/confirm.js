@@ -363,32 +363,58 @@
   // cue.fireNeedsInput(el) does clearCues() + adds ring on the first element
   // only. We then manually add the ring to the remaining elements AND wire
   // a change/input listener on each so their rings auto-clear when filled.
+  // v15.2 (UAT follow-up): highlight EVERY missing field with the amber ring at
+  // once, and only clear a field's ring when THAT field actually receives a
+  // value. The previous version cleared a ring on any `change` event (via
+  // cue.fireNeedsInput's once-listener + the slice(1) once-listeners). That
+  // broke when "Find Printings" repopulated the Set/Rarity <select>s and
+  // dispatched synthetic `change` events — the Rarity ring got stripped even
+  // though its value was still the empty "please select" placeholder. Now the
+  // auto-clear is value-aware (only removes the ring if el.value is non-empty
+  // for selects, or qty >= 1) and we add the ring to ALL missing elements
+  // uniformly (no special-casing the first one), so they all glow together
+  // until each is individually filled.
+  function _isFieldFilled(el) {
+    if (!el) return true;
+    if (el.id === "qty") return parseInt(el.value || "0", 10) >= 1;
+    return !!(el.value && String(el.value).trim());
+  }
+
   function highlightMissingFields(missing) {
     try {
-      const cue = window.UI?.cue;
       const fieldMap = { set: setSel, rarity: raritySel, condition: conditionSel, qty: qtyEl };
+      const missingKeys = new Set(missing);
+
+      // First, CLEAR the amber ring from any field that is NOT in the current
+      // missing list (it has since been filled, or was never missing). Without
+      // this, a ring added on a prior call would linger because highlight only
+      // ever *added* rings and relied on per-field change listeners that don't
+      // fire on programmatic state recompute. (v15.2 UAT: Set/Rarity rings
+      // stayed amber after selection.)
+      Object.entries(fieldMap).forEach(([key, el]) => {
+        if (!el) return;
+        if (!missingKeys.has(key) || _isFieldFilled(el)) el.classList.remove("cue-needs-input");
+      });
+
       const missingEls = missing.map(k => fieldMap[k]).filter(Boolean);
       if (!missingEls.length) return;
 
-      if (cue) {
-        // Primary cue fires tone + amber ring + auto-clear listener on first el
-        cue.fireNeedsInput(missingEls[0]);
-      } else {
-        // Fallback when cue.js not loaded: just add the class
-        missingEls[0].classList.add("cue-needs-input");
-      }
-
-      // Add amber ring + auto-clear listener to ALL remaining missing elements
-      missingEls.slice(1).forEach(el => {
+      missingEls.forEach(el => {
+        // Skip fields that are already filled (defensive)
+        if (_isFieldFilled(el)) { el.classList.remove("cue-needs-input"); return; }
         el.classList.add("cue-needs-input");
-        // Auto-clear when the user fills the field (mirrors cue.fireNeedsInput behaviour)
-        const off = () => {
-          el.classList.remove("cue-needs-input");
-          el.removeEventListener("change", off);
-          el.removeEventListener("input",  off);
-        };
-        el.addEventListener("change", off, { once: true });
-        el.addEventListener("input",  off, { once: true });
+        // Value-aware auto-clear: only drop the amber ring once the field
+        // actually holds a real value. A synthetic change with an empty
+        // "please select" placeholder must NOT clear it. Not {once:true} so
+        // a premature empty change can't unregister the handler.
+        if (el.dataset.cueClearBound !== "1") {
+          el.dataset.cueClearBound = "1";
+          const maybeClear = () => {
+            if (_isFieldFilled(el)) el.classList.remove("cue-needs-input");
+          };
+          el.addEventListener("change", maybeClear);
+          el.addEventListener("input",  maybeClear);
+        }
       });
     } catch (_) {}
   }

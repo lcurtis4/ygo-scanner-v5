@@ -912,6 +912,47 @@ tbody td:last-child { text-align:center; }
 }
 
 /* ====================================================================== */
+/* v15.2: #cardSelectModal sizes to fit the number of results             */
+/* The shared .modal__dialog is a fixed min(560px,...) box, which left a   */
+/* single-result popup with a large empty area (UAT feedback). Scope an    */
+/* intrinsic-width override to ONLY the card-select dialog so the popup    */
+/* hugs its content: a single card => a compact dialog; multiple cards =>  */
+/* the list wraps and the dialog grows up to a sensible max-width.         */
+.modal__dialog.card-select-dialog {
+  width: max-content;          /* shrink-to-fit the candidate list */
+  max-width: min(560px, calc(100vw - 40px));
+  min-width: 280px;            /* keep header/title comfortable for 1 card */
+}
+/* Center the candidate tiles so a small result set isn't pinned left. */
+.card-select-dialog .cand-list {
+  justify-content: center;
+}
+/* Slightly larger tiles inside the modal so a lone card reads as intentional. */
+.card-select-dialog .cand-card {
+  min-width: 132px;
+  max-width: 150px;
+  flex: 0 0 auto;              /* don't stretch a single tile to fill the row */
+  padding: 10px 8px 8px;
+}
+.card-select-dialog .cand-img {
+  width: 110px;
+  height: 154px;
+}
+.card-select-dialog .cand-name {
+  font-size: var(--text-sm);
+}
+@media (max-width: 640px) {
+  .modal__dialog.card-select-dialog {
+    width: 94vw;
+    max-width: 94vw;
+  }
+  .card-select-dialog .cand-card {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+/* ====================================================================== */
 /* v8: Code-First UI additions                                              */
 /* ====================================================================== */
 
