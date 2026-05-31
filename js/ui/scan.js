@@ -338,6 +338,32 @@
   // name-based "Find Printings" flow (lookupBtn) so the Set / Rarity dropdowns
   // populate immediately. The user then chooses Set → Rarity → Condition → Qty and
   // clicks Post to Sheet. The capture bar is always hidden, never shown.
+  // ── EPIC-93 v15.1 (UAT follow-up): ALWAYS confirm via the popup ───────────────
+  // The user requires the "Choose matching card" popup to appear before the Set
+  // lookup fires — EVEN when there is only a single 100% / exact-code match.
+  // Auto-applying the lone winner and silently advancing was the regression
+  // ("it auto confirms the card when it thinks it has the 100% correct name").
+  // confirmThenContinue() routes a resolved candidate (or array) through
+  // openCardSelectModal so the user explicitly picks the card; the pick then
+  // applies it and rides into continueToSetLookup(). Selecting from the popup —
+  // no matter how many options — always advances the form (the user's rule).
+  function confirmThenContinue(candidates, scannedCode, scanMode, scannedText) {
+    const list = Array.isArray(candidates) ? candidates : [candidates];
+    openCardSelectModal(
+      list,
+      scannedCode || "",
+      (picked) => {
+        _resetAccumulator();
+        applyCodeCandidate(picked, scannedCode || picked.set_code || "");
+        if (scanMode === "code") setMatchSource("exact-code", picked.set_code || scannedCode);
+        else if (scanMode === "name") setMatchSource("name-fallback", scannedText || "");
+        setAutoStatus(`Selected: ${picked.name}. Choose set + rarity + condition + qty, then post.`);
+        continueToSetLookup();
+      },
+      doRescan
+    );
+  }
+
   function continueToSetLookup() {
     hideCaptureConfirmBar();
     // If the resolved card already has a concrete Set + Rarity (an exact-code
@@ -793,10 +819,16 @@
         } catch (_) {}
       }
 
+      // v15.1: even a single manual-code printing now goes through the popup so
+      // the user explicitly confirms the card before the Set lookup fires.
       if (candidates.length === 1) {
-        applyCodeCandidate(candidates[0], code);
-        setMatchSource("manual-code", code);
-        continueToSetLookup();
+        status($("lookupStatus"), `1 printing found for ${code}.`);
+        setAutoStatus("Confirm the card to continue.");
+        openCardSelectModal(candidates, code, (picked) => {
+          applyCodeCandidate(picked, code);
+          setMatchSource("manual-code", picked.set_code || code);
+          continueToSetLookup();
+        }, doRescan);
       } else {
         status($("lookupStatus"), `${candidates.length} printings found for ${code}.`);
         setAutoStatus("Multiple printings — choose one below.");
@@ -889,12 +921,14 @@
 
     const aboveThreshold = candidates.filter(c => (c.blendedScore || c.score || 0) >= MULTI_PICK_SCORE);
 
-    // Exact match — always auto-apply, no accumulation needed
+    // Exact match — v15.1: still requires explicit popup confirmation. Even a
+    // 100% exact-code hit now surfaces the "Choose matching card" popup (one
+    // card) so the user confirms before the Set lookup fires. No silent auto-
+    // advance. Selecting the card rides into continueToSetLookup().
     if (best.exactMatch) {
       _resetAccumulator();
-      applyCodeCandidate(best, primaryCode);
-      setAutoStatus(`Found: ${best.name}. Choose set + rarity + condition + qty, then post.`);
-      continueToSetLookup();
+      setAutoStatus(`Found: ${best.name}. Confirm the card to continue.`);
+      confirmThenContinue(best, primaryCode, "code", scannedText);
       return;
     }
 
@@ -967,15 +1001,16 @@
       }
     }
 
-    // Single clear winner (or accumulation not yet triggered) — auto-apply.
-    // If distinctIds === 1 across multiple ticks, the scanner is confident in this card.
+    // Single clear winner (or accumulation not yet triggered) — v15.1: route
+    // through the confirmation popup instead of silently auto-applying. Even a
+    // confident single match must be confirmed by the user (one-card popup)
+    // before the Set lookup fires. Selecting it rides into continueToSetLookup().
     _resetAccumulator();
-    applyCodeCandidate(best, primaryCode);
     const confident = (best.score || 0) >= 0.90;
     setAutoStatus(confident
-      ? `Found: ${best.name}. Choose set + rarity + condition + qty, then post.`
-      : `Best match: ${best.name}. Choose set + rarity + condition + qty and post, or Rescan if wrong.`);
-    continueToSetLookup();
+      ? `Found: ${best.name}. Confirm the card to continue.`
+      : `Best match: ${best.name}. Confirm the card to continue, or Rescan if wrong.`);
+    confirmThenContinue(best, primaryCode, scanMode, scannedText);
   }
 
   // ── Bind UI actions ────────────────────────────────────────────────────────────

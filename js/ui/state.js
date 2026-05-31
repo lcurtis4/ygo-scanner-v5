@@ -95,11 +95,37 @@
     // at code-match time (before condition/qty were filled), so the button
     // never turned green. enableQtyIfReady() runs on every field change
     // (qty/name/condition/set/rarity), so the cue now tracks button state live.
+    //
+    // EPIC-93 v15.1 (UAT follow-up): when NOT yet postable we must NOT blanket
+    // clearCues() — that wiped the amber "needs-input" rings off every still-
+    // empty field the moment the card name locked (Find Printings fires change
+    // events that re-enter this function). The amber must persist on each
+    // unfilled field until the user picks an option from THAT dropdown. So we
+    // now recompute the missing fields and re-highlight them via the shared
+    // highlightMissingFields helper (its per-field change/input listeners clear
+    // each ring as the user fills it). Only when fully ready do we go green.
     try {
       const cue = window.UI && window.UI.cue;
       if (cue) {
-        if (!btn.disabled) cue.fireReady();   // postable now → green ring
-        else cue.clearCues();                 // not yet postable → clear ring
+        if (!btn.disabled) {
+          cue.fireReady();                    // postable now → green ring
+        } else {
+          // Recompute which required fields are still missing (live DOM values)
+          const setVal  = setSel ? (setSel.value || "")  : "";
+          const rarVal  = rarSel ? (rarSel.value || "")  : "";
+          const condVal = $("conditionSelect")?.value || "";
+          const qtyNow  = parseInt(qty.value || "0", 10);
+          const missing = [];
+          if (setPopulated    && !setVal)  missing.push("set");
+          if (rarityPopulated && !rarVal)  missing.push("rarity");
+          if (!condVal)                    missing.push("condition");
+          if (!(qtyNow >= 1))              missing.push("qty");
+          if (missing.length && typeof window.UI.highlightMissingFields === "function") {
+            window.UI.highlightMissingFields(missing); // amber rings persist per-field
+          } else {
+            cue.clearCues();                  // nothing to highlight → clear
+          }
+        }
       }
     } catch (_) {}
   }
