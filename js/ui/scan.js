@@ -1,12 +1,12 @@
-// js/ui/scan.js  — v14.4 (EPIC-93: cross-tick accumulator + popup-first name path)
-// v14.4:
+// js/ui/scan.js  — v14.5 (EPIC-93: cross-tick accumulator)
+// v14.5:
 //   • Cross-tick candidate accumulator: across ACCUM_WINDOW_TICKS (3) scan ticks,
 //     if 2+ distinct card IDs appear at score ≥ MULTI_PICK_SCORE, show the
 //     card-select modal. Fixes the UAT issue where a card like "Kewl Tune Rotary"
 //     scanned for 40+ seconds without triggering the picker because each tick
 //     returned a different single candidate at low confidence.
-//   • captureConfirmBtn name-path: lookupBtn.click() now routes to
-//     openCodeConfirmModalWithPicker via lookup.js v14.4 — never inline form.
+//   • captureConfirmBtn name-path: lookupBtn.click() populates inline Set/Rarity
+//     dropdowns. User fills inline, then Post to Sheet → read-only popup confirms.
 // v10.1 changes:
 //   • Listens for `inventory:form:reset` (dispatched by confirm.js after a
 //     successful Post to Sheet). On reset we now:
@@ -1079,18 +1079,12 @@
           }
         }
       } else {
-        // Name path: no printing resolved yet — fetch printings and open the
-        // picker popup directly. NEVER call lookupBtn.click() here because that
-        // populates the inline form dropdowns and leaves the user without a popup.
-        // v14.4: all set/rarity/condition selection goes through the popup.
+        // Name path: no printing resolved yet — trigger the Find Printings lookup.
+        // This populates the inline Set/Rarity dropdowns so the user can select
+        // them inline, then Post to Sheet opens the read-only confirmation popup.
         const confText = $("ocrConf")?.textContent || "";
         const acc = parseInt(confText.replace(/[^0-9]/g, ""), 10) || 0;
         if (acc >= MIN_ACC || acc >= 65 || confText.includes("exact")) {
-          // Trigger the lookup flow, which will call openCodeConfirmModalWithPicker
-          // at the end via lookup.js's _openPickerForCard() helper.
-          // We route through the existing lookupBtn machinery so all the state
-          // setup (State.selectedCard, populateSetDropdown, safety-net) runs
-          // exactly once. lookup.js v14.4 will open the popup when ready.
           $("lookupBtn")?.click();
         } else {
           status($("ocrStatus"), `Name accepted. Click "Find Printings" to continue.`);
