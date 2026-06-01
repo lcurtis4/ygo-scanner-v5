@@ -1,4 +1,4 @@
-// js/ui/confirm.js — v14.5
+// js/ui/confirm.js — v14.6 (EPIC-104: resetSelect uses window.UI.makePlaceholder — AC-003)
 // Fix 1: Success modal shows "Inventory total" row when card already existed (merged).
 // Fix 2: postCurrentSelection exposed on window.UI so captureConfirmBtn can post
 //        directly without re-opening codeConfirmModal (no double-confirm).
@@ -6,6 +6,13 @@
 //        via window.UI.cue.fireNeedsInput + manual cue-needs-input class on the rest.
 // Fix 4: confirmBtn click gate runs validateRow BEFORE opening codeConfirmModal;
 //        the modal never opens with missing fields.
+//
+// v14.6 (EPIC-104, AC-003): resetSelect() now delegates to window.UI.makePlaceholder()
+//   (the shared factory from lookup.js) instead of building its own inline placeholder
+//   option. One source of truth for all scanner-form control placeholders.
+//   Behaviorally identical — disabled, value="", textContent="please select" — but
+//   now guaranteed to stay in sync with the lookup.js factory if the placeholder
+//   shape ever changes.
 //
 // v14.5 (EPIC-93): reverts picker rows from codeConfirmModal.
 //   The modal is a READ-ONLY confirmation step — it displays what the user already
@@ -500,14 +507,21 @@
       //   and the code-match path do `innerHTML = ""` and rebuild the option list,
       //   so options[0] may be a real set/rarity name (not the placeholder) by the
       //   time we reset. Reusing it left the Set/Rarity dropdowns BLANK on the next
-      //   card. Always emit the canonical placeholder shape here, matching the
-      //   makePlaceholder() factory in lookup.js.
+      //   card. Always emit the canonical placeholder shape here.
+      //
+      // EPIC-104 (AC-003): delegates to window.UI.makePlaceholder — the shared
+      //   factory from lookup.js — instead of building the option inline. One
+      //   source of truth for all scanner-form control placeholder options.
       while (sel.firstChild) sel.removeChild(sel.firstChild);
-      const ph = document.createElement("option");
-      ph.value = "";
-      ph.textContent = "please select";
-      ph.disabled = true;
-      ph.selected = true;
+      const makePh = window.UI?.makePlaceholder;
+      const ph = makePh
+        ? makePh("please select")
+        : (() => {
+            const o = document.createElement("option");
+            o.value = ""; o.textContent = "please select";
+            o.disabled = true; o.selected = true;
+            return o;
+          })();
       sel.appendChild(ph);
       sel.disabled = false;
       if (sel.dataset) sel.dataset.populated = "0";
@@ -702,3 +716,4 @@
   // directly when all fields are already filled (no double-confirm).
   UI.postCurrentSelection = postCurrentSelection;
 })();
+
