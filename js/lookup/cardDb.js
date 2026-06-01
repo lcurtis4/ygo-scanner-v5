@@ -279,6 +279,15 @@
     // stores makes the version bump atomic with the data it describes: either
     // everything commits, or IndexedDB rolls the whole thing back (AC-001,
     // AC-003).
+    //
+    // #78: derive the new count from the store, not arithmetic. The old
+    // `storedCount + added - removed` drifted on no-op deletes (removing an
+    // absent name), key collisions (a `put` overwrites rather than inserts, so
+    // it shouldn't increment), and compounded across weeks — and it's
+    // user-visible in the #53 footer. We queue a `store.count()` AFTER all
+    // puts/deletes within the SAME transaction, so the authoritative size is
+    // read against the post-mutation state and persisted atomically with it
+    // (AC-002). No second read-back tx, so #79's atomicity is preserved.
     const newMeta = await new Promise((resolve, reject) => {
       const t = db.transaction([STORE_CARDS, STORE_META], 'readwrite');
       const cardStore = t.objectStore(STORE_CARDS);
@@ -293,22 +302,27 @@
       for (const c of updated) putRec(c);
       for (const name of removed) cardStore.delete(String(name || '').toLowerCase());
 
-      const meta = {
-        k: META_KEY,
-        version: patch.toVersion || manifest.version || '',
-        builtAt: patch.builtAt || manifest.builtAt || '',
-        count: (storedCount || 0) + added.length - removed.length,
-        sha256: manifest.sha256 || '',
+      // Authoritative count, read in-transaction after the mutations are queued.
+      const countReq = cardStore.count();
+      countReq.onsuccess = () => {
+        const meta = {
+          k: META_KEY,
+          version: patch.toVersion || manifest.version || '',
+          builtAt: patch.builtAt || manifest.builtAt || '',
+          count: countReq.result,
+          sha256: manifest.sha256 || '',
+        };
+        metaStore.put(meta);
+        // resolve on tx.oncomplete (below) so we only return after commit.
+        t.oncomplete = () => resolve(meta);
       };
-      metaStore.put(meta);
-
-      t.oncomplete = () => resolve(meta);
+      countReq.onerror = () => reject(countReq.error);
       t.onerror = () => reject(t.error);
       t.onabort = () => reject(t.error || new Error('tx aborted'));
     });
 
     console.log('[cardDb] diff applied — +' + added.length + ' ~' + updated.length +
-                ' -' + removed.length + ', now ' + newMeta.count + ' cards');
+                ' -' + removed.length + ', now ' + newMeta.count + ' cards (counted from store)');
     return { version: newMeta.version, builtAt: newMeta.builtAt, count: newMeta.count };
   }
 
