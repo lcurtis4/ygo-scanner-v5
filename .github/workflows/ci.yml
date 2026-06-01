@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Least-privilege permissions — this job only reads the repo.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  syntax-check:
+    name: Syntax check (node --check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20"
+
+      # Syntax-check all client-side JS (vanilla ES modules, no bundler)
+      - name: Check client JS
+        run: |
+          set -e
+          echo "Checking js/**/*.js ..."
+          find js -name "*.js" | sort | while read -r f; do
+            node --check "$f" && echo "  ok: $f"
+          done
+          echo "Checking config.js ..."
+          node --check config.js
+
+      # Syntax-check all server-side .mjs files
+      - name: Check server JS
+        run: |
+          set -e
+          echo "Checking server/**/*.mjs ..."
+          find server -name "*.mjs" | sort | while read -r f; do
+            node --check "$f" && echo "  ok: $f"
+          done
+          echo "Checking scripts/**/*.mjs ..."
+          find scripts -name "*.mjs" | sort | while read -r f; do
+            node --check "$f" && echo "  ok: $f"
+          done
+
+  similarity-tests:
+    name: Similarity unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20"
+
+      - name: Install server dependencies
+        working-directory: server/imageRecognition
+        run: npm ci --ignore-scripts
+
+      - name: Run similarity unit tests
+        working-directory: server/imageRecognition
+        run: node test/similarity.test.mjs
