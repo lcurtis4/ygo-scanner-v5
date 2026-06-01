@@ -55,7 +55,13 @@
     <div class="left-col">
       <div class="panel">
         <div class="controls">
-          <button id="startBtn" class="primary">Start Camera</button>
+          <!-- #142 (EPIC-104): the Start Camera button ships DISABLED so an early
+               tap (before scan.bind() wires its click handler on DOMContentLoaded)
+               can't be dropped — that dropped first tap was the "needs 2 taps"
+               race. scan.js re-enables it at the end of bind() once the handler is
+               attached and window.Scanner is ready, guaranteeing the first real
+               tap always activates the camera. -->
+          <button id="startBtn" class="primary" disabled aria-disabled="true" title="Loading…">Start Camera</button>
           <button id="scanToggleBtn" class="secondary" style="display:none;" aria-pressed="false">Pause Scanning</button>
           <!-- #89 (EPIC-87, AC-006): secondary reveal path for the OCR preview
                (primary is Shift+D, #88). Hidden by default (AC-004). Placed in
@@ -190,7 +196,12 @@
         <div class="group">
           <h2>Lookup &amp; Rarity</h2>
           <div class="row">
-            <button id="lookupBtn" class="primary">Find Printings</button>
+            <!-- #143 (EPIC-104, Sev-2): gate rule = manual / set-code only.
+                 Find Printings ships DISABLED and is only enabled when the
+                 Manual Name OR Set Code field has text. A scanned name alone
+                 does NOT enable it (lookup.js updateFindPrintingsGate()). -->
+            <button id="lookupBtn" class="primary" disabled aria-disabled="true"
+                    title="Enter a manual name or set code to look up printings">Find Printings</button>
             <div id="lookupStatus" class="status grow"></div>
           </div>
 

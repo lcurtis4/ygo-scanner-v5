@@ -18,8 +18,13 @@ Two child bugs remain open and are tracked here.
   ready), so a second tap is needed. Fix should either (a) defer enabling the
   button until init is complete, or (b) queue/replay the first tap once the
   camera pipeline is ready.
+- **Chosen fix (a):** defer enabling the button until init is complete. The
+  button ships `disabled` in `index.html`; `js/ui/scan.js` re-enables it at the
+  end of `bind()` once `window.Scanner` is ready (polls 100ms, ~5s cap), so the
+  first real tap always activates the camera.
 - **Regression UAT:** assert single-tap activation when the button is tapped
-  immediately on load (simulate tap before full init).
+  immediately on load (simulate tap before full init). See
+  `docs/epics/EPIC-104-uat.yaml` (UAT-EPIC-104-001).
 
 ### #143 — Find Printings enabled outside manual name/set-code entry  (Sev-2)
 - **Status:** Open.
@@ -29,12 +34,25 @@ Two child bugs remain open and are tracked here.
   NOT enable the button.
 - **Implementation:** wire the button `disabled` binding to
   `manualName.trim().isEmpty == false || setCode.trim().isEmpty == false`.
+  Implemented in `js/ui/lookup.js` via `findPrintingsInputsReady()` +
+  `updateFindPrintingsGate()`, kept in sync with `input` listeners on both
+  fields, plus a defense-in-depth guard on the button's click handler.
+- **Scan-pipeline interaction (critical):** the scan auto-resolve pipeline
+  previously triggered printings lookup by programmatically clicking the
+  Find Printings button at three sites in `js/ui/scan.js`. Because a scanned
+  name lands in `#ocrName` (not the manual fields), the new gate would block
+  those clicks and break the scan flow. Resolved by extracting the lookup body
+  into a standalone `runLookup()` (exposed on `window.UI.lookup.runLookup`).
+  The scan pipeline now calls `runLookup()` directly to bypass the user-facing
+  gate, while the gate guard remains on the button's own click handler only.
 - **Regression UAT:** assert the button is disabled with only a scanned name
-  present, and enabled once manual name/set code is entered.
+  present, and enabled once manual name/set code is entered; also assert the
+  scan auto-resolve pipeline still populates Set/Rarity. See
+  `docs/epics/EPIC-104-uat.yaml` (UAT-EPIC-104-002).
 
 ## Definition of Done (Epic #104)
-- [ ] #142 fixed: single-tap camera start even when tapped before full load
-- [ ] #143 fixed: gate rule = manual/set-code only
-- [ ] Regression UAT cases added for both
+- [x] #142 fixed: single-tap camera start even when tapped before full load
+- [x] #143 fixed: gate rule = manual/set-code only
+- [x] Regression UAT cases added for both (docs/epics/EPIC-104-uat.yaml)
 - [ ] CI green
 - [ ] Leroy + CodeRabbit review after final commit
