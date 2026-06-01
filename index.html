@@ -68,19 +68,19 @@
         <div class="camwrap">
           <video id="video" autoplay playsinline></video>
           <canvas id="overlay"></canvas>
+          <!-- #89 (EPIC-87, AC-006): secondary reveal path for the OCR preview.
+               Primary path is Shift+D (#88, AC-005). Hidden by default (AC-004).
+               Moved back into the top-right corner of the camera window as an
+               overlay control (was below the preview); .ocr-preview-controls is
+               absolutely positioned inside the relative .camwrap. -->
+          <div class="ocr-preview-controls">
+            <button id="ocrPreviewToggleBtn" class="secondary" type="button"
+                    aria-pressed="false" aria-controls="debugSection"
+                    title="Toggle the name-band OCR preview (Shift+D)">Show OCR Preview</button>
+          </div>
         </div>
         <canvas id="workCanvas" style="display:none;"></canvas>
         <div id="camStatus" class="status"></div>
-
-        <!-- #89 (EPIC-87, AC-006): secondary reveal path for the OCR preview.
-             Primary path is Shift+D (#88, AC-005). Hidden by default (AC-004).
-             Placed below the camera preview so the toggle sits next to the
-             preview panel it controls. -->
-        <div class="ocr-preview-controls">
-          <button id="ocrPreviewToggleBtn" class="secondary" type="button"
-                  aria-pressed="false" aria-controls="debugSection"
-                  title="Toggle the name-band OCR preview (Shift+D)">Show OCR Preview</button>
-        </div>
 
         <!-- v8.2: Debug panels — name-band crop (existing) + dedicated code-crop -->
         <!-- #89 (EPIC-87, AC-004): OCR preview hidden by default. Revealed via
