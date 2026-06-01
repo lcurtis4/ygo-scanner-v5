@@ -1,0 +1,121 @@
+schema_version: "1.0"
+epic:
+  id: EPIC-104
+  title: Scanner Form Placeholder Unification (reopened — #142, #143)
+  feature_owner: dev
+  qa_owner: qa
+  target_release: v2.4.0
+  status: in_progress
+
+scope_summary: >
+  Validate the two reopened scanner-form defects. #142: the Start Camera button
+  must activate the camera on the FIRST tap, even when tapped before the page
+  has fully loaded (no more 2-tap requirement). #143: the Find Printings button
+  must be disabled unless the Manual Name OR Set Code field contains text — a
+  scanned name alone (#ocrName) must not enable it. The scan auto-resolve
+  pipeline must continue to populate Set/Rarity dropdowns via a direct
+  runLookup() call that bypasses the user-facing button gate.
+
+environments: [staging]
+platforms: [web]
+test_dataset: manual-interaction
+sign_off_required_by: lead
+
+preconditions:
+  - id: PC-1
+    description: Build deployed to staging on branch 142-ScannerPlaceholderUnification
+    check: manual
+    ref: pr-148
+    met: true
+  - id: PC-2
+    description: index.html ships startBtn and lookupBtn with disabled + aria-disabled
+    check: manual
+    ref: index.html
+    met: true
+  - id: PC-3
+    description: YGOPRODeck lookup service reachable
+    check: manual
+    ref: ygoprodeck.health
+    met: true
+
+cases:
+  - id: UAT-EPIC-104-001
+    title: Start Camera activates on first tap even when tapped before full load
+    linked_requirement: "142"
+    priority: critical
+    type: regression
+    steps:
+      - n: 1
+        action: Hard-reload the page and tap Start Camera as early as possible (before full init)
+        input: early single tap
+      - n: 2
+        action: Observe whether the camera activates and scanning begins
+        input: ""
+    expected_results:
+      - Start Camera ships disabled (greyed, aria-disabled) until the scanner is ready
+      - Once enabled, a single tap activates the camera and begins scanning
+      - No second tap is ever required, regardless of how early the user attempts it
+    criteria:
+      pass: First effective tap activates the camera; no dropped first tap
+      fail: Two taps required, or button never enables
+      blocked: Camera/scanner subsystem unavailable
+    thresholds:
+      require_all_automated_pass: false
+    automated_tests:
+      - kind: manual
+        ref: manual single-tap activation on cold load
+        link: ""
+        status: pending
+    result:
+      status: pending
+      tester: ""
+      env: staging
+      defect_link: "#142"
+      notes: ""
+
+  - id: UAT-EPIC-104-002
+    title: Find Printings disabled with scanned name only, enabled on manual name/code
+    linked_requirement: "143"
+    priority: high
+    type: regression
+    steps:
+      - n: 1
+        action: Scan a card so a name lands in #ocrName, leaving Manual Name and Set Code empty
+        input: scanned name only
+      - n: 2
+        action: Observe the Find Printings button state
+        input: ""
+      - n: 3
+        action: Type text into the Manual Name field (or a set code into Set Code)
+        input: "Blue-Eyes White Dragon / LOB-001"
+      - n: 4
+        action: Clear the field again
+        input: ""
+    expected_results:
+      - With only a scanned name present, Find Printings is disabled (aria-disabled, tooltip shown)
+      - Typing text into Manual Name OR Set Code enables Find Printings
+      - Clearing both fields disables it again
+      - The scan auto-resolve pipeline still populates Set/Rarity dropdowns (via runLookup), unaffected by the button gate
+    criteria:
+      pass: Button gating follows manual/set-code rule AND scan pipeline still resolves printings
+      fail: Button enabled on scanned name alone, OR scan pipeline no longer populates Set/Rarity
+      blocked: Lookup service unavailable
+    thresholds:
+      require_all_automated_pass: false
+    automated_tests:
+      - kind: manual
+        ref: manual gate + scan-pipeline regression check
+        link: ""
+        status: pending
+    result:
+      status: pending
+      tester: ""
+      env: staging
+      defect_link: "#143"
+      notes: ""
+
+sign_off:
+  require_all_critical_high_pass: true
+  require_all_automated_green: false
+  approved_by: ""
+  approved_date: ""

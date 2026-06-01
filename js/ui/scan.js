@@ -393,7 +393,10 @@
     // Otherwise (name / scan path with no printing yet) fire the name-based
     // "Find Printings" flow so Set / Rarity dropdowns populate. The card name was
     // already written into #ocrName by applyCodeCandidate.
-    try { $("lookupBtn")?.click(); } catch (_) {}
+    // EPIC-104 (#143): call runLookup() directly. A scanned name lives in #ocrName
+    // and does NOT populate the manual fields, so a .click() would be blocked by
+    // the new Find Printings gate guard. runLookup() bypasses that gate.
+    try { window.UI.lookup?.runLookup?.(); } catch (_) {}
   }
 
   // ── Candidates picker ─────────────────────────────────────────────────────────
@@ -769,7 +772,9 @@
     window.UI.showResume(true);
     status($("ocrStatus"), `Locked: ${name}${acc ? ` (${acc}%)` : ""}`);
     setAutoStatus(`Locked on: ${name}. Confirm or rescan.`);
-    $("lookupBtn")?.click();
+    // EPIC-104 (#143): call runLookup() directly (scanned name in #ocrName would
+    // be blocked by the Find Printings gate on the button click). See lookup.js.
+    try { window.UI.lookup?.runLookup?.(); } catch (_) {}
   }
 
   // ── Clear form ─────────────────────────────────────────────────────────────────
@@ -1185,7 +1190,9 @@
         const confText = $("ocrConf")?.textContent || "";
         const acc = parseInt(confText.replace(/[^0-9]/g, ""), 10) || 0;
         if (acc >= MIN_ACC || acc >= 65 || confText.includes("exact")) {
-          $("lookupBtn")?.click();
+          // EPIC-104 (#143): call runLookup() directly so the scan name path
+          // bypasses the Find Printings button gate. See lookup.js.
+          try { window.UI.lookup?.runLookup?.(); } catch (_) {}
         } else {
           status($("ocrStatus"), `Name accepted. Click "Find Printings" to continue.`);
         }
@@ -1235,6 +1242,34 @@
       input.addEventListener("input", pauseNow);
       input.addEventListener("keydown", pauseNow);
       input.addEventListener("focus", pauseNow);
+    })();
+
+    // #142 (EPIC-104, Sev-2): kill the "Start Camera needs 2 taps" race.
+    //   The button ships disabled in index.html. The 2-tap symptom was an
+    //   early tap (fired before this bind() ran on DOMContentLoaded and before
+    //   window.Scanner / camera.start were available) being dropped, so a
+    //   second tap was needed. Now that the click handler above is attached,
+    //   enable the button only once window.Scanner is actually ready — so the
+    //   first real tap always starts the camera. Defends against the deferred
+    //   script-ordering edge where core.js hasn't set window.Scanner yet.
+    (function enableStartWhenReady() {
+      const startBtn = $("startBtn");
+      if (!startBtn) return;
+      const enable = () => {
+        startBtn.disabled = false;
+        startBtn.removeAttribute("aria-disabled");
+        startBtn.removeAttribute("title");
+      };
+      if (window.Scanner) { enable(); return; }
+      // window.Scanner not defined yet (load-order edge): poll briefly, then
+      // enable regardless so the button is never permanently stuck disabled.
+      let tries = 0;
+      const t = setInterval(() => {
+        if (window.Scanner || ++tries >= 50) { // ~5s max (50 * 100ms)
+          clearInterval(t);
+          enable();
+        }
+      }, 100);
     })();
   }
 

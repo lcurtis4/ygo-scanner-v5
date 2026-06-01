@@ -88,8 +88,40 @@
     setSel.classList.remove("needs-input");
   }
 
-  function bind(){
-    $("lookupBtn")?.addEventListener("click", async () => {
+  // #143 (EPIC-104, Sev-2): Find Printings gate = manual / set-code only.
+  //   The button is enabled ONLY when the Manual Name field OR the Set Code
+  //   field has non-whitespace text. A scanned name alone (#ocrName) must NOT
+  //   enable it — that scan-only enablement was the filed bug. currentName()
+  //   still falls back to the scanned name for the actual lookup, but the user
+  //   can no longer trigger that path without first typing a manual name/code.
+  function findPrintingsInputsReady(){
+    const manualName = ($("manualName")?.value || "").trim();
+    const manualCode = ($("manualCode")?.value || "").trim();
+    return manualName.length > 0 || manualCode.length > 0;
+  }
+
+  function updateFindPrintingsGate(){
+    const btn = $("lookupBtn");
+    if (!btn) return;
+    const ready = findPrintingsInputsReady();
+    btn.disabled = !ready;
+    if (ready) {
+      btn.removeAttribute("aria-disabled");
+      btn.removeAttribute("title");
+    } else {
+      btn.setAttribute("aria-disabled", "true");
+      btn.setAttribute("title", "Enter a manual name or set code to look up printings");
+    }
+  }
+
+  // EPIC-104 (#143): the lookup body is extracted into a standalone runLookup()
+  //   so the scan pipeline can invoke it DIRECTLY (window.UI.lookup.runLookup)
+  //   and bypass the user-facing Find Printings gate. The gate (manual name /
+  //   set code required) is enforced ONLY on the button's click handler — a
+  //   scanned name resolves into #ocrName without ever populating the manual
+  //   fields, so calling .click() programmatically would be blocked by the
+  //   #143 guard. Calling runLookup() directly keeps the scan flow intact.
+  async function runLookup(){
       // v8: if manual code field is populated, prefer code search path
       const manualCode = ($("manualCode")?.value || "").trim().toUpperCase();
       if (manualCode && manualCode.includes("-")) {
@@ -208,6 +240,28 @@
         console.error(e);
         status($("lookupStatus"), "Lookup failed.", true);
       }
+  }
+
+  function bind(){
+    // #143: keep the Find Printings enabled/disabled state in sync with the
+    //   two manual-entry fields. Set the correct initial state on load too.
+    ["manualName", "manualCode"].forEach((id) => {
+      const el = $(id);
+      if (el) el.addEventListener("input", updateFindPrintingsGate);
+    });
+    updateFindPrintingsGate();
+
+    $("lookupBtn")?.addEventListener("click", async () => {
+      // #143: defense-in-depth — never run the lookup if the gate isn't met
+      //   (e.g. a programmatic .click() or an early click before sync).
+      //   The scan pipeline must call window.UI.lookup.runLookup() instead
+      //   of clicking this button, since scanned names don't fill the manual
+      //   fields and would be (correctly) rejected by this guard.
+      if (!findPrintingsInputsReady()) {
+        status($("lookupStatus"), "Enter a manual name or set code first.", true);
+        return;
+      }
+      await runLookup();
     });
 
     $("setSelect")?.addEventListener("change", () => {
@@ -260,7 +314,7 @@
     }
   }
 
-  window.UI.lookup = { bind };
+  window.UI.lookup = { bind, runLookup };
   // EPIC-104 (AC-003): expose makePlaceholder as shared factory — all scanner-form
   // controls that need a disabled-selected "please select" option use this one helper.
   // confirm.js resetSelect() calls window.UI.makePlaceholder() instead of its own
