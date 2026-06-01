@@ -1,4 +1,7 @@
-// js/ui/lookup.js  — v14.5 (restored inline-first flow)
+// js/ui/lookup.js  — v14.6 (EPIC-104: expose makePlaceholder on window.UI — AC-003)
+// v14.6 (EPIC-104, AC-003): expose makePlaceholder on window.UI so confirm.js
+//   resetSelect() uses the same shared factory instead of its own inline version.
+//   One source of truth for all disabled-selected placeholder option creation.
 // v13.4 changes (Sprint 2 — closes #5, #6):
 //   • Issue #6: Set / Rarity dropdown placeholders restored. All three
 //     repopulate paths (populateSetDropdown, initial rarity wipe after
@@ -258,4 +261,10 @@
   }
 
   window.UI.lookup = { bind };
+  // EPIC-104 (AC-003): expose makePlaceholder as shared factory — all scanner-form
+  // controls that need a disabled-selected "please select" option use this one helper.
+  // confirm.js resetSelect() calls window.UI.makePlaceholder() instead of its own
+  // inline version, so placeholder shape is identical across all controls.
+  window.UI.makePlaceholder = makePlaceholder;
 })();
+
