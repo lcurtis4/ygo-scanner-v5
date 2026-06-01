@@ -7,6 +7,19 @@
        scrollbars, and the address bar to match the active theme. -->
   <meta name="color-scheme" content="light dark">
   <title>YGO Scanner</title>
+  <!-- EPIC-94 / #99: apply a saved theme override BEFORE first paint to avoid a
+       flash of the wrong theme. If nothing is saved we leave data-theme unset
+       so the CSS prefers-color-scheme media query stays in charge (AC-001). -->
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("ygo.theme");
+        if (t === "dark" || t === "light") {
+          document.documentElement.setAttribute("data-theme", t);
+        }
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -322,6 +335,7 @@
   <script defer src="js/ui/scan.js"></script>
   <script defer src="js/ui/confirm.js"></script>
   <script defer src="js/ui/ocrPreview.js"></script>
+  <script defer src="js/ui/theme.js"></script>
   <script defer src="js/ui/index.js"></script>
   <!-- #58: show hosted git branch in the header badge (reads .git/HEAD) -->
   <script defer src="js/ui/branchBadge.js"></script>

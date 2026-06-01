@@ -12,6 +12,9 @@
   }
 
   window.addEventListener("DOMContentLoaded", function () {
+    // EPIC-94 (#99): theme controller + header toggle (dark mode)
+    safe(() => window.UI?.theme?.init?.(), "theme.init");
+
     // Initialize modal (success popup)
     safe(() => window.UI?.modal?.init?.(), "modal.init");
 
