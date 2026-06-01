@@ -28,14 +28,24 @@
   }
   window.UI.moveFocusOutOf = moveFocusOutOf;
 
-  function resumeScanningFromModalClose() {
-    try { window.Scanner.resume(); } catch (_) {}
-    // Flip the Pause/Resume toggle back to "Pause Scanning"
+  // #141 (EPIC-94, AC-012): require a MANUAL restart after the success popup.
+  //
+  // Previously this auto-resumed the scanner the instant the "Added to Sheet"
+  // dialog closed, so the camera — still pointed at the just-added card — would
+  // immediately re-scan and re-add the SAME card over and over. We now PAUSE the
+  // scan monitor on close and leave the toggle in the "Resume Scanning" (paused)
+  // state. The camera feed stays live for framing, but no auto-scan fires until
+  // the user deliberately hits "Resume Scanning" (or "Start Camera"), which
+  // gives them a beat to pull the card away first.
+  function pauseScanningFromModalClose() {
+    try { window.Scanner.pause(); } catch (_) {}
+    // Flip the Pause/Resume toggle to "Resume Scanning" (paused state) so the
+    // user must explicitly restart scanning for the next card.
     if (window.UI && typeof window.UI.showResume === "function") {
-      window.UI.showResume(false);
+      window.UI.showResume(true);
     }
     const auto = $("autoStatus");
-    if (auto) auto.textContent = "Resumed scanning for the next card.";
+    if (auto) auto.textContent = "Card added. Tap “Resume Scanning” when you’re ready for the next card.";
   }
 
   const modal = {
@@ -64,8 +74,9 @@
       m.classList.remove("is-open");
       m.setAttribute("aria-hidden", "true");
       document.documentElement.style.overflow = "";
-      // resume scanning upon closing the success dialog
-      resumeScanningFromModalClose();
+      // #141: do NOT auto-resume — pause and wait for a manual restart so we
+      // don't re-scan the same card repeatedly.
+      pauseScanningFromModalClose();
     },
     init(){
       const m = $("successModal");

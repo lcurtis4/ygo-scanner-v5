@@ -3,7 +3,23 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- EPIC-94 / #98: advertise dark-mode support so the UA themes form controls,
+       scrollbars, and the address bar to match the active theme. -->
+  <meta name="color-scheme" content="light dark">
   <title>YGO Scanner</title>
+  <!-- EPIC-94 / #99: apply a saved theme override BEFORE first paint to avoid a
+       flash of the wrong theme. If nothing is saved we leave data-theme unset
+       so the CSS prefers-color-scheme media query stays in charge (AC-001). -->
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("ygo.theme");
+        if (t === "dark" || t === "light") {
+          document.documentElement.setAttribute("data-theme", t);
+        }
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -22,7 +38,10 @@
         <h1 class="app-brand__wordmark">YGO Scanner</h1>
       </a>
       <div class="app-header__meta">
-        <span class="ver-badge" title="App version">v13.6</span>
+        <!-- #58 / EPIC-94: branchBadge.js swaps this for the hosted branch at load.
+             Neutral placeholder (not a hard-coded version) so a stale build number
+             never flashes on reload before the branch resolves. -->
+        <span class="ver-badge" title="Resolving build…" aria-busy="true">…</span>
         <div class="app-header__account" aria-hidden="true" title="Account (multi-tenant — coming in #12)"></div>
       </div>
     </div>
@@ -38,6 +57,15 @@
         <div class="controls">
           <button id="startBtn" class="primary">Start Camera</button>
           <button id="scanToggleBtn" class="secondary" style="display:none;" aria-pressed="false">Pause Scanning</button>
+          <!-- #89 (EPIC-87, AC-006): secondary reveal path for the OCR preview
+               (primary is Shift+D, #88). Hidden by default (AC-004). Placed in
+               the top controls row, right-aligned to mirror the Start Camera
+               button on the left. -->
+          <div class="ocr-preview-controls">
+            <button id="ocrPreviewToggleBtn" class="secondary" type="button"
+                    aria-pressed="false" aria-controls="debugSection"
+                    title="Toggle the name-band OCR preview (Shift+D)">Show OCR Preview</button>
+          </div>
         </div>
 
         <!-- UAT fix: the user-prompt status used to live inside the .controls
@@ -52,16 +80,6 @@
         </div>
         <canvas id="workCanvas" style="display:none;"></canvas>
         <div id="camStatus" class="status"></div>
-
-        <!-- #89 (EPIC-87, AC-006): secondary reveal path for the OCR preview.
-             Primary path is Shift+D (#88, AC-005). Hidden by default (AC-004).
-             Placed below the camera preview so the toggle sits next to the
-             preview panel it controls. -->
-        <div class="ocr-preview-controls">
-          <button id="ocrPreviewToggleBtn" class="secondary" type="button"
-                  aria-pressed="false" aria-controls="debugSection"
-                  title="Toggle the name-band OCR preview (Shift+D)">Show OCR Preview</button>
-        </div>
 
         <!-- v8.2: Debug panels — name-band crop (existing) + dedicated code-crop -->
         <!-- #89 (EPIC-87, AC-004): OCR preview hidden by default. Revealed via
@@ -79,6 +97,31 @@
         <div id="matchSourceBar" class="match-source-bar" style="display:none;" aria-live="polite">
           <span class="match-source-icon" id="matchSourceIcon">●</span>
           <span id="matchSourceLabel" class="match-source-label">—</span>
+        </div>
+      </div>
+
+      <!-- #131 (EPIC-94, AC-008/AC-009): Recent Items moved out of the right form
+           column to the left column, directly under the camera panel. It is a
+           SEPARATE sibling block (its own .panel) AFTER the camera .panel closes
+           — never nested inside it. Because the OCR preview (#debugSection) lives
+           inside the camera panel and stays in normal document flow when revealed
+           (.debug-section.is-hidden { display:none }, no absolute positioning),
+           expanding the preview grows the camera panel and pushes this block
+           DOWN rather than overlapping/covering it. -->
+      <div class="panel recent-items-panel">
+        <div class="group">
+          <h2>Recent Items</h2>
+          <div class="tablewrap">
+            <table id="grid">
+              <thead>
+                <tr>
+                  <th>Name</th><th>Set</th><th>Code</th><th>Rarity</th><th>Condition</th><th>Qty</th><th>Sent?</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="muted">Preview only — Google Sheet is the source of truth.</div>
         </div>
       </div>
     </div>
@@ -173,7 +216,9 @@
                    they survive resetForm() after each successful post. These
                    static options remain only as a no-JS fallback. -->
               <select id="conditionSelect">
-                <option value="">please select</option>
+                <!-- #103 (EPIC-94): placeholder must be a disabled, non-selectable
+                     option — matches Set/Rarity dropdowns above. -->
+                <option value="" disabled selected>please select</option>
                 <option value="NM">NM</option>
                 <option value="LP">LP</option>
                 <option value="MP">MP</option>
@@ -190,22 +235,8 @@
             <div id="confirmPickStatus" class="status grow"></div>
           </div>
         </div>
-
-        <!-- Recent Items -->
-        <div class="group">
-          <h2>Recent Items</h2>
-          <div class="tablewrap">
-            <table id="grid">
-              <thead>
-                <tr>
-                  <th>Name</th><th>Set</th><th>Code</th><th>Rarity</th><th>Condition</th><th>Qty</th><th>Sent?</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
-          <div class="muted">Preview only — Google Sheet is the source of truth.</div>
-        </div>
+        <!-- #131 (EPIC-94): Recent Items relocated to the left column under the
+             camera panel (see .left-col above). -->
       </div>
     </div>
   </div>
@@ -319,6 +350,7 @@
   <script defer src="js/ui/scan.js"></script>
   <script defer src="js/ui/confirm.js"></script>
   <script defer src="js/ui/ocrPreview.js"></script>
+  <script defer src="js/ui/theme.js"></script>
   <script defer src="js/ui/index.js"></script>
   <!-- #58: show hosted git branch in the header badge (reads .git/HEAD) -->
   <script defer src="js/ui/branchBadge.js"></script>
