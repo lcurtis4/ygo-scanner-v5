@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-CHANGELOG.md auto-generator — EPIC-82 / #16
+CHANGELOG.md auto-generator -- EPIC-82 / #16
 Triggered when a sprint epic closes. Fetches all merged PRs, groups them by
 sprint label, and writes/updates CHANGELOG.md in Keep a Changelog format.
 
@@ -8,8 +8,8 @@ Usage (via GitHub Actions):
   GH_TOKEN=<token> python3 .github/scripts/update_changelog.py
 
 Environment:
-  GH_TOKEN     — GitHub token with repo read + contents write access
-  GITHUB_REPOSITORY — owner/repo (set automatically by Actions)
+  GH_TOKEN     -- GitHub token with repo read + contents write access
+  GITHUB_REPOSITORY -- owner/repo (set automatically by Actions)
 """
 
 import json
@@ -21,7 +21,7 @@ from datetime import date
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "lcurtis4/InventoryApp")
 
-# ── Fetch helpers ──────────────────────────────────────────────────────────────
+# -- Fetch helpers --------------------------------------------------------------
 
 def gh(*args):
     """Run a gh CLI command and return parsed JSON."""
@@ -44,20 +44,19 @@ def fetch_merged_prs():
     return sorted(prs, key=lambda p: p["mergedAt"] or "", reverse=True)
 
 
-# ── Sprint / Epic detection ────────────────────────────────────────────────────
+# -- Sprint / Epic detection ----------------------------------------------------
 
 _SPRINT_LABEL_RE = re.compile(r"sprint[-:\s]*(\d+)", re.IGNORECASE)
-_EPIC_TITLE_RE   = re.compile(r"\[EPIC[-–]?(\d+)\]", re.IGNORECASE)
 
 
 def sprint_key(pr):
-    """Return 'Sprint N' string from PR labels, falling back to EPIC number ordering."""
+    """Return (sprint_label, order_int) from PR labels, falling back to ('Other', 999)."""
     for lbl in pr.get("labels", []):
         name = lbl.get("name", "")
         m = _SPRINT_LABEL_RE.search(name)
         if m:
             return f"Sprint {int(m.group(1))}", int(m.group(1))
-    # Fall back: group by 'Other'
+    # No sprint label found -- group under 'Other' at the bottom of the changelog.
     return "Other", 999
 
 
@@ -78,7 +77,7 @@ def categorize_pr(pr):
     return cat, title
 
 
-# ── CHANGELOG builder ─────────────────────────────────────────────────────────
+# -- CHANGELOG builder ----------------------------------------------------------
 
 HEADER = """\
 # Changelog
@@ -90,7 +89,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 def build_changelog(prs):
     # Group PRs by sprint
-    sprints = defaultdict(lambda: defaultdict(list))  # sprint_label → category → [pr]
+    sprints = defaultdict(lambda: defaultdict(list))  # sprint_label -> category -> [pr]
     sprint_order = {}
 
     for pr in prs:
@@ -107,16 +106,18 @@ def build_changelog(prs):
         cats = sprints[sprint]
         # Determine date range for this sprint
         all_dates = [item[2] for items in cats.values() for item in items if item[2]]
-        date_range = f"{min(all_dates)} – {max(all_dates)}" if all_dates else ""
-        lines.append(f"## [{sprint}] — {date_range}\n")
+        date_range = f"{min(all_dates)} - {max(all_dates)}" if all_dates else ""
+        lines.append(f"## [{sprint}] -- {date_range}\n")
 
         cat_order = ["Features", "Bug Fixes", "Chores", "Changes"]
         for cat in cat_order:
             if cat not in cats:
                 continue
             lines.append(f"### {cat}\n")
-            for num, title, merged in sorted(cats[cat], key=lambda x: x[0], reverse=True):
-                lines.append(f"- #{num} — {title}")
+            # `_` discards the unused merge-date field kept in the tuple for
+            # date-range calculation above.
+            for num, title, _ in sorted(cats[cat], key=lambda x: x[0], reverse=True):
+                lines.append(f"- #{num} -- {title}")
             lines.append("")
         lines.append("")
 
@@ -124,10 +125,10 @@ def build_changelog(prs):
     return "\n".join(lines)
 
 
-# ── Main ───────────────────────────────────────────────────────────────────────
+# -- Main -----------------------------------------------------------------------
 
 def main():
-    print("Fetching merged PRs…")
+    print("Fetching merged PRs...")
     prs = fetch_merged_prs()
     print(f"  {len(prs)} merged PRs found.")
 
