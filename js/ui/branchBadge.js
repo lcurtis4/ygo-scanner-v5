@@ -20,6 +20,9 @@
     if (!el) return;
     el.textContent = label;
     if (title) el.setAttribute("title", title);
+    // Resolved (success or fallback) — drop the loading state so the neutral
+    // "…" placeholder is never left stuck on screen.
+    el.removeAttribute("aria-busy");
   }
 
   function parseHead(text) {
@@ -39,7 +42,7 @@
       })
       .then(function (text) {
         var head = parseHead(text);
-        if (!head) return; // leave version fallback in place
+        if (!head) { applyBadge("build", "Build (HEAD unparseable)"); return; }
         if (head.kind === "branch") {
           applyBadge(head.value, "Hosted branch: " + head.value);
         } else {
@@ -47,7 +50,9 @@
         }
       })
       .catch(function () {
-        // Silent — .git not served (prod) or unreadable; keep version text.
+        // .git not served (prod) or unreadable — resolve the placeholder to a
+        // neutral label instead of leaving the loading "…" on screen.
+        applyBadge("build", "Build version");
       });
   }
 

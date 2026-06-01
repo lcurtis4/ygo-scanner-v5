@@ -154,6 +154,11 @@
     const ph = document.createElement("option");
     ph.value = "";
     ph.textContent = "please select";
+    // #103 (EPIC-94): the placeholder is a label only — it must not be a
+    // selectable value. Mark it disabled+selected so it shows as the default
+    // prompt but the user cannot choose it (matches Set/Rarity dropdowns).
+    ph.disabled = true;
+    ph.selected = true;
     conditionSel.appendChild(ph);
     CONDITIONS.forEach(c => {
       const o = document.createElement("option");

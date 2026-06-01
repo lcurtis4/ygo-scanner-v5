@@ -38,7 +38,10 @@
         <h1 class="app-brand__wordmark">YGO Scanner</h1>
       </a>
       <div class="app-header__meta">
-        <span class="ver-badge" title="App version">v13.6</span>
+        <!-- #58 / EPIC-94: branchBadge.js swaps this for the hosted branch at load.
+             Neutral placeholder (not a hard-coded version) so a stale build number
+             never flashes on reload before the branch resolves. -->
+        <span class="ver-badge" title="Resolving build…" aria-busy="true">…</span>
         <div class="app-header__account" aria-hidden="true" title="Account (multi-tenant — coming in #12)"></div>
       </div>
     </div>
@@ -95,6 +98,31 @@
         <div id="matchSourceBar" class="match-source-bar" style="display:none;" aria-live="polite">
           <span class="match-source-icon" id="matchSourceIcon">●</span>
           <span id="matchSourceLabel" class="match-source-label">—</span>
+        </div>
+      </div>
+
+      <!-- #131 (EPIC-94, AC-008/AC-009): Recent Items moved out of the right form
+           column to the left column, directly under the camera panel. It is a
+           SEPARATE sibling block (its own .panel) AFTER the camera .panel closes
+           — never nested inside it. Because the OCR preview (#debugSection) lives
+           inside the camera panel and stays in normal document flow when revealed
+           (.debug-section.is-hidden { display:none }, no absolute positioning),
+           expanding the preview grows the camera panel and pushes this block
+           DOWN rather than overlapping/covering it. -->
+      <div class="panel recent-items-panel">
+        <div class="group">
+          <h2>Recent Items</h2>
+          <div class="tablewrap">
+            <table id="grid">
+              <thead>
+                <tr>
+                  <th>Name</th><th>Set</th><th>Code</th><th>Rarity</th><th>Condition</th><th>Qty</th><th>Sent?</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="muted">Preview only — Google Sheet is the source of truth.</div>
         </div>
       </div>
     </div>
@@ -189,7 +217,9 @@
                    they survive resetForm() after each successful post. These
                    static options remain only as a no-JS fallback. -->
               <select id="conditionSelect">
-                <option value="">please select</option>
+                <!-- #103 (EPIC-94): placeholder must be a disabled, non-selectable
+                     option — matches Set/Rarity dropdowns above. -->
+                <option value="" disabled selected>please select</option>
                 <option value="NM">NM</option>
                 <option value="LP">LP</option>
                 <option value="MP">MP</option>
@@ -206,22 +236,8 @@
             <div id="confirmPickStatus" class="status grow"></div>
           </div>
         </div>
-
-        <!-- Recent Items -->
-        <div class="group">
-          <h2>Recent Items</h2>
-          <div class="tablewrap">
-            <table id="grid">
-              <thead>
-                <tr>
-                  <th>Name</th><th>Set</th><th>Code</th><th>Rarity</th><th>Condition</th><th>Qty</th><th>Sent?</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
-          <div class="muted">Preview only — Google Sheet is the source of truth.</div>
-        </div>
+        <!-- #131 (EPIC-94): Recent Items relocated to the left column under the
+             camera panel (see .left-col above). -->
       </div>
     </div>
   </div>
