@@ -545,6 +545,16 @@
     // Clear any .needs-input highlights
     document.querySelectorAll(".needs-input").forEach(el => el.classList.remove("needs-input"));
 
+    // #140 (EPIC-94, AC-011): also clear the amber `cue-needs-input` rings.
+    // highlightMissingFields() (added when a prior post attempt had blanks)
+    // registers persistent change/input listeners that only auto-clear a ring
+    // once a field holds a REAL value. A reset rebuilds the selects with empty
+    // "please select" placeholders, so those listeners never fire and the gold
+    // rings linger on the fresh, card-less form. Strip them explicitly here so
+    // the next card starts clean — the cue must only appear after the user
+    // actually selects a card and tries to post with missing fields.
+    document.querySelectorAll(".cue-needs-input").forEach(el => el.classList.remove("cue-needs-input"));
+
     // Hide capture confirm bar
     const captureBar = document.getElementById("captureConfirmBar");
     if (captureBar) captureBar.style.display = "none";

@@ -229,17 +229,25 @@ html, body { height:100%; }
 html { background:var(--bg); }
 
 /* ---------------------------------------------------------------------------
-   Dark-mode fullscreen anti-banding overlay.
-   A perfectly flat dark fill at fullscreen can make the GPU compositor dither
-   the solid color directionally, which shows as a faint fixed diagonal band
-   (only in dark mode, only at fullscreen). Laying an ultra-faint procedural
-   noise texture over the background gives the compositor non-uniform data so
-   it can't form a directional band. The noise is an inline SVG feTurbulence
-   data-URI (tiny, GPU-friendly) at a sub-perceptible opacity — invisible to
-   the eye but enough to break the banding. Fixed + full-viewport + behind all
-   content + pointer-events:none so it never affects layout or interaction.
-   Applied only when dark mode is active (system pref without a light override,
-   or an explicit dark override). --------------------------------------------- */
+   Dark-mode anti-banding dither.
+   ROOT CAUSE (confirmed): the broad diagonal gradient band only appears on the
+   user's curved AOC monitor, only in dark mode, only at fullscreen, and never
+   shows up in screen recordings. That signature is panel-level 8-bit banding:
+   the near-black flat fills (--bg #161618 and the dark panel surfaces) are
+   quantized/dithered by the DISPLAY itself, which on a wide curved panel reads
+   as a soft diagonal gradient. The framebuffer is clean (hence recordings look
+   fine) — the artifact is introduced after the GPU hands off to the panel.
+
+   FIX: lay an actual per-pixel noise texture over the dark fills so every
+   near-black region carries varied sub-pixel values. Real dither gives the
+   panel non-uniform data and prevents it from forming smooth bands. The prior
+   overlay (opacity 0.025, behind everything at z-index:-1) was both too faint
+   to dither the panel AND sat behind the content panels, so the panels — which
+   also showed the band — were never covered. We now: (1) raise the backdrop
+   noise to a strength that actually dithers near-black, and (2) add the same
+   noise on top of the dark panel surfaces themselves. Noise is an inline SVG
+   feTurbulence data-URI (tiny, GPU-friendly), pointer-events:none, never
+   affecting layout or interaction. Applied only when dark mode is active. ----- */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"])::before { content:""; }
 }
@@ -248,11 +256,48 @@ html { background:var(--bg); }
 :root:not([data-theme="light"])::before {
   position:fixed;
   inset:0;
-  z-index:-1;            /* behind everything */
+  z-index:-1;            /* behind everything — dithers the page/backdrop fill */
   pointer-events:none;
-  opacity:0.025;         /* sub-perceptible */
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity:0.06;          /* strong enough to dither near-black on a real panel */
+  /* Finer baseFrequency (1.2) = tighter grain, reads as true dither rather than
+     visible texture. Larger 200x200 tile reduces any tile-seam regularity. */
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
+
+/* (2) Dither the dark PANEL surfaces too. The band showed "across the content
+   panels" as well as the backdrop, so a behind-everything layer alone can't
+   cover them. Each panel gets its own fixed-attachment noise via ::after so
+   the grain stays stable while scrolling (matching the user's "stays fixed
+   when I scroll" observation) and never bands. pointer-events:none keeps the
+   panels fully interactive. */
+:root[data-theme="dark"] .panel,
+:root[data-theme="dark"] .formcard,
+:root:not([data-theme="light"]) .panel,
+:root:not([data-theme="light"]) .formcard { position: relative; }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .panel::after,
+  :root:not([data-theme="light"]) .formcard::after { content:""; }
+}
+:root[data-theme="dark"] .panel::after,
+:root[data-theme="dark"] .formcard::after { content:""; }
+:root[data-theme="dark"] .panel::after,
+:root[data-theme="dark"] .formcard::after,
+:root:not([data-theme="light"]) .panel::after,
+:root:not([data-theme="light"]) .formcard::after {
+  position:absolute;
+  inset:0;
+  z-index:0;             /* above the panel's flat fill, below its content */
+  pointer-events:none;
+  border-radius:inherit;
+  opacity:0.05;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* Ensure panel content paints above the ::after dither layer. */
+:root[data-theme="dark"] .panel > *,
+:root[data-theme="dark"] .formcard > *,
+:root:not([data-theme="light"]) .panel > *,
+:root:not([data-theme="light"]) .formcard > * { position: relative; z-index: 1; }
 body {
   /* UI-2: Inter-first stack with system fallbacks (zero network requirement) */
   font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;

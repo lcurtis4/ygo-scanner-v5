@@ -135,10 +135,19 @@
           // the amber needs-input rings we're about to (re)apply.
           btn.classList.remove("cue-ready");
           document.querySelectorAll(".cue-form-ready").forEach(el => el.classList.remove("cue-form-ready"));
-          if (missing.length && typeof window.UI.highlightMissingFields === "function") {
+          // #140 (EPIC-94, AC-011): GATE the amber needs-input cue on having a
+          // card name. enableQtyIfReady() runs on every field change — including
+          // the synthetic change events fired while RESETTING the form after a
+          // successful post (resetSelect → lookup change handler → here, and
+          // clearFormAndState → here). On that fresh, card-less form every
+          // dropdown is empty, so `missing` was full and we lit gold rings on
+          // Set/Rarity/Condition even though the user hadn't scanned anything
+          // yet. The cue must only prompt the user once they're actually working
+          // a card. No card name (manual or scanned) → clear, don't highlight.
+          if (haveName && missing.length && typeof window.UI.highlightMissingFields === "function") {
             window.UI.highlightMissingFields(missing); // amber rings persist per-field
           } else {
-            cue.clearCues();                  // nothing to highlight → clear
+            cue.clearCues();                  // no card yet (or nothing missing) → clear
           }
         }
       }
