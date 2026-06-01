@@ -220,6 +220,13 @@
 
 * { box-sizing: border-box; }
 html, body { height:100%; }
+/* Paint the theme background on the ROOT (html) edge-to-edge. Previously only
+   <body> carried the bg, and body has a 16px margin — so at fullscreen the
+   transparent <html> root let the browser's canvas backdrop show through in a
+   16px frame and behind the page. On some GPUs the compositor dithers that
+   large flat dark backdrop directionally, which read as a faint diagonal band
+   in dark mode at fullscreen. Painting html removes the seam/backdrop entirely. */
+html { background:var(--bg); }
 body {
   /* UI-2: Inter-first stack with system fallbacks (zero network requirement) */
   font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
